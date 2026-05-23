@@ -1,0 +1,180 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole @default(EVENT_MANAGER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events              Event[]              @relation("EventOwner")
+  checkins            Checkin[]
+  souvenirRedemptions SouvenirRedemption[] @relation("SouvenirScannedBy")
+}
+
+model Event {
+  id          String      @id @default(cuid())
+  name        String
+  slug        String      @unique
+  clientName  String?
+  venue       String?
+  address     String?
+  description String?
+  startDate   DateTime
+  endDate     DateTime?
+  status      EventStatus @default(DRAFT)
+  ownerId     String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  owner               User                 @relation("EventOwner", fields: [ownerId], references: [id])
+  guests              Guest[]
+  checkins            Checkin[]
+  offlineDevices      OfflineDevice[]
+  souvenirRedemptions SouvenirRedemption[]
+}
+
+model Guest {
+  id               String        @id @default(cuid())
+  eventId          String
+  name             String
+  phone            String?
+  email            String?
+  institution      String?
+  category         GuestCategory @default(REGULAR)
+  tableNumber      String?
+  companionAllowed Int           @default(0)
+  rsvpStatus       RsvpStatus    @default(INVITED)
+  checkinStatus    CheckinStatus @default(NOT_CHECKED_IN)
+  qrToken          String        @unique
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  event               Event                @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  checkins            Checkin[]
+  souvenirRedemptions SouvenirRedemption[]
+
+  @@index([eventId])
+  @@index([qrToken])
+}
+
+model Checkin {
+  id             String     @id @default(cuid())
+  eventId        String
+  guestId        String
+  scannedById    String
+  gateName       String?
+  deviceId       String?
+  localCheckinId String?
+  syncSource     SyncSource @default(ONLINE)
+  syncStatus     SyncStatus @default(SYNCED)
+  checkedInAt    DateTime   @default(now())
+
+  event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  guest     Guest @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  scannedBy User  @relation(fields: [scannedById], references: [id])
+
+  @@unique([eventId, guestId])
+  @@index([eventId])
+  @@index([guestId])
+}
+
+model OfflineDevice {
+  id             String    @id @default(cuid())
+  eventId        String
+  deviceId       String
+  deviceName     String?
+  assignedGate   String?
+  lastDownloaded DateTime?
+  lastSyncedAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, deviceId])
+  @@index([eventId])
+}
+
+model SouvenirRedemption {
+  id          String   @id @default(cuid())
+  eventId     String
+  guestId     String
+  scannedById String
+  counterName String?
+  deviceId    String?
+  notes       String?
+  redeemedAt  DateTime @default(now())
+
+  event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  guest     Guest @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  scannedBy User  @relation("SouvenirScannedBy", fields: [scannedById], references: [id])
+
+  @@unique([eventId, guestId])
+  @@index([eventId])
+  @@index([guestId])
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  EVENT_MANAGER
+  SCANNER_STAFF
+  CLIENT_VIEWER
+}
+
+enum EventStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum GuestCategory {
+  REGULAR
+  VIP
+  VVIP
+  MEDIA
+  VENDOR
+  STAFF
+  FAMILY
+  SPONSOR
+}
+
+enum RsvpStatus {
+  INVITED
+  CONFIRMED
+  DECLINED
+  PENDING
+}
+
+enum CheckinStatus {
+  NOT_CHECKED_IN
+  CHECKED_IN
+}
+
+enum SyncSource {
+  ONLINE
+  OFFLINE
+}
+
+enum SyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+  CONFLICT
+}
